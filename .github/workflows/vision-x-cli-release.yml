@@ -57,4 +57,4 @@ jobs:
       - name: Publish public downloads with the exact Homebrew URLs
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "releases/$RELEASE_VERSION/"* --verify-tag --title "Vision X $RELEASE_VERSION" --notes "Proprietary Vision X binary distribution. Source code remains private."
+        run: node scripts/publish-downloads.mjs "releases/$RELEASE_VERSION" "$RELEASE_VERSION"
