@@ -22,7 +22,7 @@ jobs:
   publish:
     if: github.repository == 'employza/vision-x' && github.event.repository.private == false && github.ref_type == 'tag' && vars.VISION_X_PUBLIC_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 50
     environment: vision-x-release
     permissions:
       contents: write
