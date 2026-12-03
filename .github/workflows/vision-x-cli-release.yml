@@ -1,0 +1,60 @@
+# Public distribution workflow. Private source builds run in a separate repository.
+name: Vision X Binary Release
+
+on:
+  push:
+    tags: ['vision-x-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Reviewed version already committed under releases/ (for example 0.1.0)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vision-x-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'employza/vision-x' && github.event.repository.private == false && github.ref_type == 'tag' && vars.VISION_X_PUBLIC_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: vision-x-release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Verify protected tag and proprietary binary-only bundle
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          RELEASE_VERSION="${GITHUB_REF_NAME#vision-x-v}"
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          [[ -z "$REQUESTED_VERSION" || "$REQUESTED_VERSION" == "$RELEASE_VERSION" ]] || exit 1
+          [[ "$GITHUB_REF_NAME" == "vision-x-v$RELEASE_VERSION" ]] || exit 1
+          node scripts/verify-release.mjs "releases/$RELEASE_VERSION" "$RELEASE_VERSION" || exit 1
+          echo "RELEASE_VERSION=$RELEASE_VERSION" >> "$GITHUB_ENV"
+      # This attests distribution of reviewed bytes, not compilation from private source.
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a
+        with:
+          subject-path: 'releases/${{ env.RELEASE_VERSION }}/*'
+      - name: Publish platform packages first, launcher last through configured npm OIDC
+        run: |
+          node scripts/publish-release.mjs "releases/$RELEASE_VERSION" "$RELEASE_VERSION" publish
+      - name: Publish public downloads with the exact Homebrew URLs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "releases/$RELEASE_VERSION/"* --verify-tag --title "Vision X $RELEASE_VERSION" --notes "Proprietary Vision X binary distribution. Source code remains private."
