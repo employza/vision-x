@@ -15,16 +15,23 @@ export function publishDownloads(directory, version, run = args => {
 }) {
   const bundle = verifyRelease(directory, version);
   const tag = `vision-x-v${version}`;
-  const endpoint = `repos/employza/vision-x/releases/tags/${tag}`;
+  const releasesEndpoint = 'repos/employza/vision-x/releases';
   // Listing distinguishes absence from permission/network failures without
   // treating every failed `release view` as permission to create a release.
-  const releases = JSON.parse(run(['api', 'repos/employza/vision-x/releases', '--paginate', '--slurp'])).flat();
-  let release = releases.find(item => item.tag_name === tag);
+  const findRelease = () => JSON.parse(run(['api', releasesEndpoint, '--paginate', '--slurp']))
+    .flat().find(item => item.tag_name === tag);
+  let release = findRelease();
   if (!release) {
     run(['release', 'create', tag, '--repo', 'employza/vision-x', '--verify-tag', '--draft',
       '--title', `Vision X ${version}`, '--notes', 'Proprietary Vision X binary distribution. Source code remains private.']);
-    release = JSON.parse(run(['api', endpoint]));
+    release = findRelease();
   }
+  if (!release || !Number.isSafeInteger(release.id) || release.id <= 0) {
+    throw new Error('Created release is unavailable; publication remains blocked');
+  }
+  // Draft releases are discoverable in the authorized list, but may return 404
+  // through the tag endpoint. Keep the stable numeric ID throughout publication.
+  const endpoint = `${releasesEndpoint}/${release.id}`;
   const expected = new Map(bundle.files.map(name => {
     const bytes = fs.readFileSync(path.join(directory, name));
     return [name, {size: bytes.length, digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`}];
