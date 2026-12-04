@@ -48,7 +48,7 @@ jobs:
           node scripts/verify-release.mjs "releases/$RELEASE_VERSION" "$RELEASE_VERSION" || exit 1
           echo "RELEASE_VERSION=$RELEASE_VERSION" >> "$GITHUB_ENV"
       # This attests distribution of reviewed bytes, not compilation from private source.
-      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-path: 'releases/${{ env.RELEASE_VERSION }}/*'
       - name: Publish platform packages first, launcher last through configured npm OIDC
