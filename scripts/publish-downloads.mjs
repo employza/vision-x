@@ -22,11 +22,14 @@ export function publishDownloads(directory, version, run = args => {
     .flat().find(item => item.tag_name === tag);
   let release = findRelease();
   if (!release) {
-    run(['release', 'create', tag, '--repo', 'employza/vision-x', '--verify-tag', '--draft',
-      '--title', `Vision X ${version}`, '--notes', 'Proprietary Vision X binary distribution. Source code remains private.']);
-    release = findRelease();
+    // Verify the existing tag before creating anything. The release list can
+    // lag creation, so retain the numeric ID returned by the create operation.
+    run(['api', 'repos/employza/vision-x/git/ref/tags/' + tag]);
+    release = JSON.parse(run(['api', '--method', 'POST', releasesEndpoint,
+      '-f', `tag_name=${tag}`, '-F', 'draft=true', '-f', `name=Vision X ${version}`,
+      '-f', 'body=Proprietary Vision X binary distribution. Source code remains private.']));
   }
-  if (!release || !Number.isSafeInteger(release.id) || release.id <= 0) {
+  if (!release || release.tag_name !== tag || !Number.isSafeInteger(release.id) || release.id <= 0) {
     throw new Error('Created release is unavailable; publication remains blocked');
   }
   // Draft releases are discoverable in the authorized list, but may return 404
@@ -46,12 +49,17 @@ export function publishDownloads(directory, version, run = args => {
   for (const name of expected.keys()) {
     if (release.assets.some(asset => asset.name === name)) continue;
     if (!release.draft) throw new Error('Published release is incomplete; immutable assets cannot be replaced');
-    run(['release', 'upload', tag, path.join(directory, name), '--repo', 'employza/vision-x']);
+    // Draft tag lookups can return 404 even for an authorized publisher. Use
+    // the same numeric release ID for uploads and publication as for reads.
+    const asset = JSON.parse(run(['api', '--method', 'POST',
+      `https://uploads.github.com/${endpoint}/assets?name=${encodeURIComponent(name)}`,
+      '-H', 'Content-Type: application/octet-stream', '--input', path.join(directory, name)]));
+    verifyAsset(asset);
   }
   release = JSON.parse(run(['api', endpoint]));
   if (release.assets.length !== expected.size) throw new Error('Release asset set is incomplete');
   for (const asset of release.assets) verifyAsset(asset);
-  if (release.draft) run(['release', 'edit', tag, '--repo', 'employza/vision-x', '--draft=false']);
+  if (release.draft) run(['api', '--method', 'PATCH', endpoint, '-F', 'draft=false']);
   release = JSON.parse(run(['api', endpoint]));
   if (release.draft || !release.immutable) throw new Error('Published release is not immutable; verify repository release policy');
   if (release.assets.length !== expected.size) throw new Error('Published release asset set differs from the reviewed bundle');
