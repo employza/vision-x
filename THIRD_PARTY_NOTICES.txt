@@ -3,7 +3,7 @@ Vision X is proprietary employza software. No open-source license is granted for
 The third-party components below retain their respective licenses and notices.
 Inventory covers all external crates in Cargo.lock, including optional and platform dependencies.
 Unmodified upstream source archives are linked for each component.
-Cargo.lock SHA-256: c3ee2754239defa652a74d50608e854104c03ab8e6ab0bfb52a62bec790a6e22
+Cargo.lock SHA-256: 624d33f094f9847851179eeef4956652b29702260275712f07fe208dc8da72a4
 External crates: 274
 
 ==============================================================================
